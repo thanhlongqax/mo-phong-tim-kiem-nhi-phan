@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mô phỏng sinh động: Cắt Bài Tìm Quân (Binary Search)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #f1f5f9; /* Nền ngoài phòng học màu xám dịu, chống chói mắt */
+        }
+        
+        /* Hiệu ứng lật bài 3D không bị ngược chữ */
+        .card-container {
+            perspective: 1000px;
+            transition: all 0.6s ease;
+        }
+        
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        
+        /* Kích hoạt lật bài */
+        .card-container.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        }
+        
+        /* Mặt sau (Úp bài): Họa tiết Hoàng gia Đỏ sang trọng */
+        .card-back {
+            background: radial-gradient(circle, #dc2626 20%, #851414 100%);
+            border: 4px solid #ffffff;
+            color: #fef08a;
+        }
+        
+        /* Mặt trước (Ngửa bài): Thiết kế chuẩn cơ rô đỏ, lật sẵn 180 độ để khử ngược chữ */
+        .card-front {
+            background: #ffffff;
+            color: #dc2626;
+            transform: rotateY(180deg);
+            border: 4px solid #ffffff;
+        }
+        
+        /* Thẻ bài bị loại bỏ: Làm tối mờ hẳn đi và đẩy lùi về sau */
+        .card-container.discarded {
+            opacity: 0.15;
+            transform: scale(0.8) translateY(15px);
+            pointer-events: none;
+            filter: grayscale(80%);
+        }
+        
+        /* Highlight quân bài ở chính GIỮA (MID) cực kỳ sinh động */
+        .card-container.is-mid {
+            transform: scale(1.1) translateY(-10px);
+            z-index: 40;
+        }
+        
+        .card-container.is-mid .card-back {
+            background: radial-gradient(circle, #2563eb 20%, #1d4ed8 100%); /* Đổi sang màu xanh Neon */
+            animation: pulse-border 1.5s infinite;
+        }
+
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7), 0 10px 25px rgba(0, 0, 0, 0.15); }
+            50% { box-shadow: 0 0 0 12px rgba(37, 99, 235, 0), 0 10px 25px rgba(0, 0, 0, 0.15); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between p-4 md:p-6">
+
+    <header class="text-center max-w-3xl mx-auto w-full pt-2">
+        <span class="px-4 py-1 text-xs font-extrabold tracking-widest text-blue-800 bg-blue-100 rounded-full uppercase shadow-sm">
+            Trò Chơi 4: Cắt Bài Tìm Quân
+        </span>
+        <h1 class="text-3xl md:text-5xl font-extrabold text-slate-900 mt-2 tracking-tight">
+            🃏 MÔ PHỎNG TÌM KIẾM NHỊ PHÂN
+        </h1>
+        
+        <div class="mt-4 inline-flex items-center gap-4 bg-white border-2 border-amber-400 px-6 py-2 rounded-2xl shadow-md">
+            <span class="text-base font-bold text-slate-600">Quân bài cần tìm:</span>
+            <span id="target-display" class="text-4xl font-black text-blue-600">--</span>
+        </div>
+    </header>
+
+    <main class="max-w-6xl w-full mx-auto my-4 bg-gradient-to-b from-emerald-800 to-emerald-950 rounded-[3rem] p-6 md:p-8 shadow-2xl border-[10px] border-amber-800 relative">
+        
+        <div class="bg-black/40 border border-emerald-600/30 rounded-2xl p-4 text-center mb-6 max-w-2xl mx-auto">
+            <p class="text-[10px] uppercase tracking-widest text-emerald-400 font-bold mb-1">Trạng thái thuật toán:</p>
+            <div id="status-msg" class="text-base md:text-xl font-bold text-white transition-all duration-300">
+                👋 Xin chào! Hãy nhấn nút "BẮT ĐẦU XẾP BÀI" ở bên dưới để chuẩn bị trò chơi nhé!
+            </div>
+        </div>
+
+        <div id="deck" class="flex flex-wrap justify-center gap-3 md:gap-4 py-6 min-h-[200px] items-center">
+            </div>
+
+        <div class="flex flex-col items-center justify-center gap-4 mt-4">
+            <div id="action-buttons" class="hidden">
+                <button id="btn-open" onclick="openMiddle()" class="px-10 py-4 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 text-xl font-black rounded-xl shadow-xl transform transition-all active:scale-95 border-b-4 border-amber-700">
+                    🔍 MỞ LÁ BÀI GIỮA (MID)
+                </button>
+            </div>
+            
+            <button id="btn-start" onclick="initGame()" class="px-6 py-2.5 bg-white hover:bg-slate-100 text-slate-900 text-sm font-bold rounded-lg shadow-md transition-all active:scale-95 border border-slate-300">
+                BẮT ĐẦU XẾP BÀI
+            </button>
+        </div>
+    </main>
+
+    <section id="insight" class="hidden max-w-2xl mx-auto text-center bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 shadow-lg animate-bounce mb-2">
+        <h3 class="text-amber-900 text-lg font-extrabold mb-1">💡 Điều học sinh rút ra:</h3>
+        <p class="text-slate-800 text-base font-medium">
+            Thuật toán <span class="font-bold text-blue-600">Tìm kiếm nhị phân (Binary Search)</span> hoạt động giống hệt hành động 
+            <span class="underline font-bold text-red-600">"CẮT ĐÔI LIÊN TỤC"</span> bộ bài để loại bỏ đi một nửa không cần thiết!
+        </p>
+    </section>
+
+    <script>
+        // Định nghĩa bộ bài Tây từ A -> K (đã sắp xếp tăng dần)
+        const deckCards = [
+            { display: 'A ♥', value: 1 },
+            { display: '2 ♥', value: 2 },
+            { display: '3 ♥', value: 3 },
+            { display: '4 ♥', value: 4 },
+            { display: '5 ♥', value: 5 },
+            { display: '6 ♥', value: 6 },
+            { display: '7 ♥', value: 7 },
+            { display: '8 ♥', value: 8 },
+            { display: '9 ♥', value: 9 },
+            { display: '10 ♥', value: 10 },
+            { display: 'J ♥', value: 11 },
+            { display: 'Q ♥', value: 12 },
+            { display: 'K ♥', value: 13 }
+        ];
+
+        let target = null;
+        let low = 0;
+        let high = deckCards.length - 1;
+        let isGameOver = false;
+
+        const deckEl = document.getElementById('deck');
+        const statusMsg = document.getElementById('status-msg');
+        const targetDisplay = document.getElementById('target-display');
+        const actionBtns = document.getElementById('action-buttons');
+        const btnStart = document.getElementById('btn-start');
+        const btnOpen = document.getElementById('btn-open');
+        const insight = document.getElementById('insight');
+
+        // Hàm khởi tạo/Làm mới trò chơi
+        function initGame() {
+            low = 0;
+            high = deckCards.length - 1;
+            isGameOver = false;
+            
+            // Máy tính chọn ngẫu nhiên quân bài đích
+            target = deckCards[Math.floor(Math.random() * deckCards.length)];
+            
+            targetDisplay.innerText = target.display;
+            statusMsg.innerText = "🃏 Bộ bài đã được úp xuống. Vị trí các quân bài (từ 1 đến 13) hiển thị rõ bên trên!";
+            
+            actionBtns.classList.remove('hidden');
+            btnOpen.disabled = false;
+            btnOpen.style.opacity = "1";
+            btnStart.innerText = "Xáo bài & Chơi lại 🔄";
+            insight.classList.add('hidden');
+            
+            renderCards();
+        }
+
+        // Hàm vẽ giao diện các quân bài dựa theo trạng thái low/high
+        function renderCards() {
+            deckEl.innerHTML = '';
+            let mid = Math.floor((low + high) / 2);
+
+            deckCards.forEach((card, index) => {
+                const container = document.createElement('div');
+                container.className = `card-container w-20 h-32 md:w-24 md:h-36 relative`;
+                container.id = `card-${index}`;
+                
+                // Kiểm tra xem quân bài có bị loại ra khỏi vùng tìm kiếm không
+                if (index < low || index > high) {
+                    container.classList.add('discarded');
+                }
+
+                // Gắn class đặc biệt nếu quân bài đang là quân ở GIỮA (MID)
+                if (!isGameOver && index === mid && low <= high) {
+                    container.classList.add('is-mid');
+                }
+
+                // Cấu trúc HTML lật bài 3D cải tiến: Hiển thị số thứ tự TO và RÕ ngay trên mặt úp
+                container.innerHTML = `
+                    <div class="card-inner w-full h-full">
+                        <div class="card-face card-back">
+                            <span class="text-[10px] font-bold tracking-widest opacity-60">Lá số</span>
+                            <span class="text-4xl font-black">${index + 1}</span>
+                            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/30 text-yellow-300">
+                                ${(!isGameOver && index === mid) ? 'GIỮA (MID)' : 'ĐANG ÚP'}
+                            </span>
+                        </div>
+                        <div class="card-face card-front">
+                            <div class="w-full flex justify-between items-center text-xs font-bold">
+                                <span>${card.display.split(' ')[0]}</span>
+                                <span>♥</span>
+                            </div>
+                            <span class="text-4xl font-black">${card.display.split(' ')[0]}</span>
+                            <div class="w-full flex justify-between items-center text-xs font-bold rotate-180">
+                                <span>${card.display.split(' ')[0]}</span>
+                                <span>♥</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                deckEl.appendChild(container);
+            });
+        }
+
+        // Hàm thực hiện hành động mở lá bài ở giữa một cách chậm rãi
+        function openMiddle() {
+            if (isGameOver || low > high) return;
+
+            let mid = Math.floor((low + high) / 2);
+            const midCard = document.getElementById(`card-${mid}`);
+            
+            // Khóa nút bấm tạm thời để giáo viên thong thả giảng bài
+            btnOpen.disabled = true; 
+            btnOpen.style.opacity = "0.5";
+
+            // Bước 1: Phát lệnh lật bài lên
+            midCard.classList.add('flipped');
+            statusMsg.innerText = `⏳ Đang mở lá bài ở vị trí số ${mid + 1}...`;
+
+            // Bước 2: Chậm lại 1.5 giây để học sinh nhìn thấy con số vừa lật và so sánh
+            setTimeout(() => {
+                if (deckCards[mid].value === target.value) {
+                    // Tìm thấy quân bài thành công
+                    statusMsg.innerText = `🎉 CHÍNH XÁC! Lá bài ở giữa chính là quân ${target.display}!`;
+                    isGameOver = true;
+                    actionBtns.classList.add('hidden');
+                    insight.classList.remove('hidden');
+                } else {
+                    // Chưa đúng -> Thực hiện phân tích toán học logic
+                    if (deckCards[mid].value < target.value) {
+                        statusMsg.innerText = `Lá số ${mid + 1} là [ ${deckCards[mid].display.split(' ')[0]} ] NHỎ HƠN quân cần tìm ➡️ Cắt bỏ nửa bên TRÁI!`;
+                        low = mid + 1;
+                    } else {
+                        statusMsg.innerText = `Lá số ${mid + 1} là [ ${deckCards[mid].display.split(' ')[0]} ] LỚN HƠN quân cần tìm ⬅️ Cắt bỏ nửa bên PHẢI!`;
+                        high = mid - 1;
+                    }
+
+                    // Bước 3: Hoãn tiếp 2.5 giây để học sinh có thời gian quan sát hành động loại bỏ bài biến mất khỏi thảm
+                    setTimeout(() => {
+                        if (low > high) {
+                            statusMsg.innerText = "Không tìm thấy quân bài phù hợp!";
+                            actionBtns.classList.add('hidden');
+                        } else {
+                            renderCards(); // Vẽ lại giao diện, chọn ra quân bài MID mới
+                            btnOpen.disabled = false;
+                            btnOpen.style.opacity = "1";
+                        }
+                    }, 2500); // 2.5 giây thong thả cho động tác thu hẹp bài
+                }
+            }, 1500); // 1.5 giây đứng hình để học sinh nhìn số đối chiếu lớn nhỏ
+        }
+    </script>
+</body>
+</html>
